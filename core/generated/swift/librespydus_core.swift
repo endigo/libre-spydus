@@ -713,7 +713,8 @@ public protocol SpydusClientProtocol: AnyObject, Sendable {
     func holdings(url: String) async throws  -> [Holding]
     
     /**
-     * Current loans (server.ts:290-302). No loans link → an empty list.
+     * Current loans (server.ts:290-302). No loans link → an empty list, unless the account page
+     * had no links at all (`missing_list`). A list that can't be read is an error, not empty.
      */
     func loans(session: String) async throws  -> PatronList
     
@@ -784,7 +785,7 @@ public protocol SpydusClientProtocol: AnyObject, Sendable {
     
     /**
      * Ready-for-pickup and pending reservations, fetched concurrently (server.ts:305-322).
-     * A missing link → an empty list for that half.
+     * A missing link → an empty list for that half, as in `loans`.
      */
     func reservations(session: String) async throws  -> Reservations
     
@@ -1155,7 +1156,8 @@ open func holdings(url: String)async throws  -> [Holding]  {
 }
     
     /**
-     * Current loans (server.ts:290-302). No loans link → an empty list.
+     * Current loans (server.ts:290-302). No loans link → an empty list, unless the account page
+     * had no links at all (`missing_list`). A list that can't be read is an error, not empty.
      */
 open func loans(session: String)async throws  -> PatronList  {
     return
@@ -1359,7 +1361,7 @@ open func renewLoan(url: String, session: String)async throws  -> RenewResult  {
     
     /**
      * Ready-for-pickup and pending reservations, fetched concurrently (server.ts:305-322).
-     * A missing link → an empty list for that half.
+     * A missing link → an empty list for that half, as in `loans`.
      */
 open func reservations(session: String)async throws  -> Reservations  {
     return
@@ -6568,7 +6570,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_librespydus_core_checksum_method_spydusclient_holdings() != 44920) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_librespydus_core_checksum_method_spydusclient_loans() != 55114) {
+    if (uniffi_librespydus_core_checksum_method_spydusclient_loans() != 13783) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_librespydus_core_checksum_method_spydusclient_login() != 62191) {
@@ -6598,7 +6600,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_librespydus_core_checksum_method_spydusclient_renew_loan() != 40043) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_librespydus_core_checksum_method_spydusclient_reservations() != 43078) {
+    if (uniffi_librespydus_core_checksum_method_spydusclient_reservations() != 45809) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_librespydus_core_checksum_method_spydusclient_reserve_options() != 26217) {

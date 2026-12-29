@@ -326,6 +326,16 @@ pub struct AccountLinks {
     pub personal_details_url: Option<String>,
 }
 
+impl AccountLinks {
+    /// None of the page's links were found (a name alone doesn't count).
+    pub fn is_empty(&self) -> bool {
+        self.loans_url.is_none()
+            && self.reservations_ready_url.is_none()
+            && self.reservations_pending_url.is_none()
+            && self.personal_details_url.is_none()
+    }
+}
+
 /// From the account's "Personal details" page (`parse_personal_details`).
 #[derive(uniffi::Record, serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]

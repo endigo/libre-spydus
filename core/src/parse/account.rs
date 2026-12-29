@@ -226,6 +226,16 @@ fn finalize(d: &Draft, origin: &str) -> PatronItem {
     }
 }
 
+/// A row's checkbox, whatever it sits in: `<input type="checkbox" name="SVL" value="19000001">`.
+static ROW_CHECKBOX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"<input\b[^>]*\bname="SVL"[^>]*\bvalue="[0-9]+""#).unwrap());
+
+/// Whether a page whose `list` came out empty does list something: its header counts items, or it
+/// has row checkboxes. The page's layout has changed, then; it isn't an empty list.
+pub fn has_unread_rows(html: &str, list: &PatronList) -> bool {
+    list.items.is_empty() && (list.total != Some(0) || ROW_CHECKBOX.is_match(html))
+}
+
 pub fn parse_patron_items(html: &str, origin: &str) -> PatronList {
     let state: Rc<RefCell<ListState>> = Rc::default();
     let header_buf = RefCell::new(String::new());
@@ -268,7 +278,10 @@ pub fn parse_patron_items(html: &str, origin: &str) -> PatronList {
                 }
                 Ok(())
             }),
-            element!("tr h3.card-title a", |el| {
+            // The title: `<h3 class="card-title"><a>` until late 2026, then `<h2 class="card-title">
+            // <span><a><span>`, where a loan without a catalogue page has no link (Canning,
+            // 2026-12-29). So any heading level, and the link is optional.
+            element!("tr .card-title a", |el| {
                 if let Some(cur) = current() {
                     let mut d = cur.borrow_mut();
                     if !truthy(&d.bib_url) {
@@ -277,7 +290,7 @@ pub fn parse_patron_items(html: &str, origin: &str) -> PatronList {
                 }
                 Ok(())
             }),
-            text!("tr h3.card-title a", |t| {
+            text!("tr .card-title", |t| {
                 if let Some(cur) = current() {
                     cur.borrow_mut().title_buf.push_str(t.as_str());
                 }

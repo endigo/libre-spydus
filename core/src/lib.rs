@@ -40,7 +40,7 @@ use serde::de::DeserializeOwned;
 
 use cache::TtlCache;
 use fetch::Http;
-use parse::account::{parse_patron_items, parse_personal_details};
+use parse::account::{has_unread_rows, parse_patron_items, parse_personal_details};
 use parse::availability::{parse_availability, parse_holdings};
 use parse::decode::js_trim;
 use parse::record::{bib_link_from_fragment, parse_brief_cards, parse_record_detail};
@@ -403,34 +403,30 @@ impl SpydusClient {
         self.account_links(&session).await
     }
 
-    /// Current loans (server.ts:290-302). No loans link → an empty list.
+    /// Current loans (server.ts:290-302). No loans link → an empty list, unless the account page
+    /// had no links at all (`missing_list`). A list that can't be read is an error, not empty.
     pub async fn loans(&self, session: String) -> Result<PatronList, SpydusError> {
         let http = self.http()?;
         let session = signed_in(&session)?;
         let links = self.account_links(session).await?;
-        let Some(loans_url) = links.loans_url else { return Ok(empty_list()) };
-        timing::fetch_and_parse("loans", http.fetch_authed(&loans_url, session), |html| {
-            parse_patron_items(html, http.origin())
-        })
-        .await
+        let Some(loans_url) = &links.loans_url else { return missing_list(&links) };
+        patron_list(http, "loans", loans_url, session).await
     }
 
     /// Ready-for-pickup and pending reservations, fetched concurrently (server.ts:305-322).
-    /// A missing link → an empty list for that half.
+    /// A missing link → an empty list for that half, as in `loans`.
     pub async fn reservations(&self, session: String) -> Result<Reservations, SpydusError> {
         let http = self.http()?;
         let session = signed_in(&session)?;
         let links = self.account_links(session).await?;
-        let list = |url: Option<String>, operation: &'static str| async move {
-            let Some(url) = url else { return Ok(empty_list()) };
-            timing::fetch_and_parse(operation, http.fetch_authed(&url, session), |html| {
-                parse_patron_items(html, http.origin())
-            })
-            .await
+        let links = &links;
+        let list = |operation: &'static str, link: Option<String>| async move {
+            let Some(link) = link else { return missing_list(links) };
+            patron_list(http, operation, &link, session).await
         };
         let (ready, pending) = tokio::join!(
-            list(links.reservations_ready_url, "reservations ready"),
-            list(links.reservations_pending_url, "reservations pending")
+            list("reservations ready", links.reservations_ready_url.clone()),
+            list("reservations pending", links.reservations_pending_url.clone())
         );
         Ok(Reservations { ready: ready?, pending: pending? })
     }
@@ -729,9 +725,32 @@ fn search_key(sort: SearchSort, query: &str) -> String {
     format!("s:{sort}:{}", query.to_lowercase())
 }
 
-/// `{ total: 0, items: [] }` for an absent account link (server.ts:295, 314-320).
-fn empty_list() -> PatronList {
-    PatronList { total: Some(0), items: Vec::new() }
+/// The list for an absent account link: `{ total: 0, items: [] }` (server.ts:295, 314-320). When
+/// the account page had none of its links, the page wasn't understood: an error, so the apps don't
+/// show (and save) an account with nothing in it.
+fn missing_list(links: &AccountLinks) -> Result<PatronList, SpydusError> {
+    if links.is_empty() {
+        return Err(SpydusError::Parse { message: "no account links on the account page".to_owned() });
+    }
+    Ok(PatronList { total: Some(0), items: Vec::new() })
+}
+
+/// A loans or reservations page → its list. With nothing read, the page a guest gets is
+/// `NotLoggedIn` and one that does list something is `Parse`.
+async fn patron_list(http: &Http, operation: &str, url: &str, session: &str) -> Result<PatronList, SpydusError> {
+    timing::fetch_and_parse(operation, http.fetch_authed(url, session), |html| {
+        let list = parse_patron_items(html, http.origin());
+        if !list.items.is_empty() {
+            Ok(list)
+        } else if fetch::is_sign_in_page(html) {
+            Err(SpydusError::NotLoggedIn)
+        } else if has_unread_rows(html, &list) {
+            Err(SpydusError::Parse { message: format!("{operation}: the page lists items that couldn't be read") })
+        } else {
+            Ok(list)
+        }
+    })
+    .await?
 }
 
 #[cfg(test)]

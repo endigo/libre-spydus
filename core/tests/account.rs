@@ -116,6 +116,34 @@ fn patron_items_edge_cases_match_ts() {
     });
 }
 
+/// The loans page since December 2026 (Canning): `h2` titles in `span`s, and a loan whose title
+/// has no link. Same markup as the live page, made-up loans.
+#[test]
+fn loans_with_h2_titles_are_read_with_or_without_a_link() {
+    let row = |irn: &str, title: &str, due: &str| {
+        let renew = format!(r#"<a class="dropdown-item" href="/cgi-bin/spydus.exe/PGM/OPAC/CCOPT/1/0/N/3/LOANRENQ?SVL={irn}&amp;SETDESC=Current%20loans">Renew loan</a>"#);
+        format!(
+            r#"<tr><td class="counter counter-select"><input class="form-check-input" type="checkbox" name="SVL" id="selCheck1" value="{irn}" /><div class="dropdown-menu">{renew}</div></td><td class="col-image"><img class="imgsc" data-imgurls="https://secure.syndetics.com/index.aspx?isbn=9780000000002/mc.gif&amp;client=x**" /></td><td><h2 class="card-title mb-0"><span class="d-block">{title}</span></h2><div class="card-text"><span class="d-block">Author, Ann</span><span class="d-block">2019</span></div></td><td data-caption="Due"><span class="d-block">{due}</span></td><td data-caption="Status"><span class="d-block"><span class="loan-due-soon">Due soon</span></span></td><td><div class="dropdown-menu">{renew}</div></td></tr>"#
+        )
+    };
+    let html = format!(
+        r#"<table><thead><tr><th><input type="checkbox" id="selAllCheck" /></th><th>Details</th></tr></thead><tbody>{}{}</tbody></table>"#,
+        row("101", "<span>No page [MOST WANTED]</span>", "31 Dec 2026"),
+        row("102", r#"<a href="/cgi-bin/spydus.exe/ENQ/OPAC/BIBENQ/1?SETLVL=&amp;QRY=IRN(42)&amp;NAVLVL=SET"><span>Linked book</span></a>"#, "10 Jan 2027"),
+    );
+    let list = parse_patron_items(&html, ORIGIN);
+    assert_eq!(list.total, Some(2));
+    let [plain, linked] = &list.items[..] else { panic!("{list:?}") };
+    assert_eq!((plain.irn.as_deref(), plain.title.as_deref()), (Some("101"), Some("No page [MOST WANTED]")));
+    assert_eq!((&plain.bib_url, &plain.bib_irn), (&None, &None));
+    assert_eq!((linked.title.as_deref(), linked.bib_irn.as_deref()), (Some("Linked book"), Some("42")));
+    for (item, due) in [(plain, "31 Dec 2026"), (linked, "10 Jan 2027")] {
+        assert_eq!((item.author.as_deref(), item.year.as_deref()), (Some("Author, Ann"), Some("2019")));
+        assert_eq!(item.fields.get("Due").map(String::as_str), Some(due));
+        assert_eq!(item.actions.len(), 1, "the row's two menus are one Renew");
+    }
+}
+
 /// First matching link wins per kind; FMT is case-sensitive; non-OPAC links are ignored; the name
 /// buffer resets on every matching element (last one wins) and an all-blank name is null.
 #[test]

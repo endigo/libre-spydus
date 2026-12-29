@@ -1354,6 +1354,68 @@ async fn only_a_loans_renew_link_is_followed() {
     assert!(server.requests().is_empty());
 }
 
+// ---- Loans that can't be read aren't "no loans" ----------------------------------------------
+
+/// A signed-in library whose account page is `account` and whose loan and reservation lists are
+/// all `list`.
+fn account_library(account: String, list: &'static str) -> Server {
+    Server::start(move |req| match req.path() {
+        LOGIN_RDT_PATH => Reply::ok(format!(
+            r#"<html><head><meta http-equiv="Refresh" content="0; url=http://{}/cgi-bin/spydus.exe/ENQ/WQUP/BRWENQ/42?QRY=BRWIRN"></head></html>"#,
+            req.header("host").unwrap()
+        )),
+        "/cgi-bin/spydus.exe/ENQ/OPAC/BRWENQ/42" => Reply::ok(account.clone()),
+        path if path.contains("/LOANRENQ/") || path.contains("/RSVCENQ/") => Reply::ok(list),
+        _ => Reply::status(404, "unexpected"),
+    })
+}
+
+async fn loans_from(account: String, list: &'static str) -> Result<librespydus_core::PatronList, SpydusError> {
+    let server = account_library(account, list);
+    SpydusClient::new(Some(server.origin.clone())).loans(SESSION.into()).await
+}
+
+#[tokio::test]
+async fn an_empty_loans_page_is_no_loans() {
+    let account = common::fixture("synthetic/account-links.html");
+    let empty = r#"<html><body><div class="alert alert-info">Nothing here.</div><input type="text" name="SVLNAME"></body></html>"#;
+    let loans = loans_from(account, empty).await.unwrap();
+    assert_eq!((loans.total, loans.items.len()), (Some(0), 0));
+    // The account page has other links, but none to loans.
+    let no_loans_link = r#"<a href="/cgi-bin/spydus.exe/ENQ/OPAC/RSVCENQ/5?FMT=WR">Reservations</a>"#;
+    let loans = loans_from(no_loans_link.into(), "unused").await.unwrap();
+    assert_eq!((loans.total, loans.items.len()), (Some(0), 0));
+}
+
+#[tokio::test]
+async fn loans_in_a_layout_we_cant_read_are_an_error() {
+    // Cards instead of table rows, and a header that counts loans above none we can read.
+    for page in [
+        r#"<fieldset class="card-list"><input type="checkbox" name="SVL" id="listCheck1" value="19000005"><h3 class="card-title"><a href="/b">A book</a></h3></fieldset>"#,
+        r#"<div class="result-header-brief">Showing 1 - 2 of 2 loans</div><p>A book</p>"#,
+    ] {
+        let account = common::fixture("synthetic/account-links.html");
+        assert!(matches!(loans_from(account.clone(), page).await, Err(SpydusError::Parse { .. })), "{page}");
+        // So the snapshot fails too, and the apps keep the one they saved.
+        let server = account_library(account, page);
+        let snapshot = SpydusClient::new(Some(server.origin.clone())).account_snapshot(SESSION.into()).await;
+        assert!(matches!(snapshot, Err(SpydusError::Parse { .. })), "{page}");
+    }
+}
+
+#[tokio::test]
+async fn an_account_page_without_any_links_is_an_error() {
+    let account = r##"<a id="navbarLoginMenuLinkName" href="#">Test Borrower</a>"##;
+    assert!(matches!(loans_from(account.into(), "unused").await, Err(SpydusError::Parse { .. })));
+}
+
+#[tokio::test]
+async fn a_guest_page_in_place_of_the_account_or_loans_is_not_logged_in() {
+    assert!(matches!(loans_from(LOGIN_PAGE.into(), "unused").await, Err(SpydusError::NotLoggedIn)));
+    let account = common::fixture("synthetic/account-links.html");
+    assert!(matches!(loans_from(account, LOGIN_PAGE).await, Err(SpydusError::NotLoggedIn)));
+}
+
 /// A minimal, sequential HTTP/1.1 server on 127.0.0.1 (one request per connection) that records
 /// every request and answers from a closure. std-only, so no test dependency is needed. Also
 /// servers that never (fully) answer, for the timeout tests.

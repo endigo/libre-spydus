@@ -238,9 +238,10 @@ impl Http {
             self.fetch_authed(&normalize_brwenq_url(&refresh), session).await
         };
         timing::fetch_and_parse("account", account_html, |html| {
-            parse_account_links(html, &self.origin)
+            let links = parse_account_links(html, &self.origin);
+            if links.is_empty() && is_sign_in_page(html) { Err(SpydusError::NotLoggedIn) } else { Ok(links) }
         })
-        .await
+        .await?
     }
 
     /// auth.ts:158-165 (read-only GET of the reserve form).

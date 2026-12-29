@@ -88,12 +88,12 @@
           "type": "display integer"
         },
         "title": {
-          "selector": "td:nth-of-type(3) h3.card-title a",
+          "selector": "td:nth-of-type(3) .card-title",
           "extract": "text",
           "type": "string; omitted from fixture"
         },
         "recordUrl": {
-          "selector": "td:nth-of-type(3) h3.card-title a",
+          "selector": "td:nth-of-type(3) .card-title a",
           "extract": "attribute:href",
           "type": "URL; identify enquiry type before parsing ID"
         },

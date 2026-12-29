@@ -1136,7 +1136,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_librespydus_core_checksum_method_spydusclient_holdings() and 0xFFFF) != 44920) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_librespydus_core_checksum_method_spydusclient_loans() and 0xFFFF) != 55114) {
+    if ((lib.uniffi_librespydus_core_checksum_method_spydusclient_loans() and 0xFFFF) != 13783) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_librespydus_core_checksum_method_spydusclient_login() and 0xFFFF) != 62191) {
@@ -1166,7 +1166,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_librespydus_core_checksum_method_spydusclient_renew_loan() and 0xFFFF) != 40043) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_librespydus_core_checksum_method_spydusclient_reservations() and 0xFFFF) != 43078) {
+    if ((lib.uniffi_librespydus_core_checksum_method_spydusclient_reservations() and 0xFFFF) != 45809) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_librespydus_core_checksum_method_spydusclient_reserve_options() and 0xFFFF) != 26217) {
@@ -1833,7 +1833,8 @@ public interface SpydusClientInterface {
     suspend fun `holdings`(`url`: kotlin.String): List<Holding>
     
     /**
-     * Current loans (server.ts:290-302). No loans link → an empty list.
+     * Current loans (server.ts:290-302). No loans link → an empty list, unless the account page
+     * had no links at all (`missing_list`). A list that can't be read is an error, not empty.
      */
     suspend fun `loans`(`session`: kotlin.String): PatronList
     
@@ -1904,7 +1905,7 @@ public interface SpydusClientInterface {
     
     /**
      * Ready-for-pickup and pending reservations, fetched concurrently (server.ts:305-322).
-     * A missing link → an empty list for that half.
+     * A missing link → an empty list for that half, as in `loans`.
      */
     suspend fun `reservations`(`session`: kotlin.String): Reservations
     
@@ -2386,7 +2387,8 @@ open class SpydusClient: Disposable, AutoCloseable, SpydusClientInterface
 
     
     /**
-     * Current loans (server.ts:290-302). No loans link → an empty list.
+     * Current loans (server.ts:290-302). No loans link → an empty list, unless the account page
+     * had no links at all (`missing_list`). A list that can't be read is an error, not empty.
      */
     @Throws(SpydusException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -2655,7 +2657,7 @@ open class SpydusClient: Disposable, AutoCloseable, SpydusClientInterface
     
     /**
      * Ready-for-pickup and pending reservations, fetched concurrently (server.ts:305-322).
-     * A missing link → an empty list for that half.
+     * A missing link → an empty list for that half, as in `loans`.
      */
     @Throws(SpydusException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
